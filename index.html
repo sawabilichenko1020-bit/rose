@@ -149,7 +149,7 @@ function rose(t){
   zbuf.fill(-1e9);
   build(bloom);
   for(const {NU, NV, p, n, base, scr} of grids){
-    // 1. проецируем вершины: x, y (в клетках), глубина, яркость
+   
     for(let j=0;j<base.length;j++){
       const k = j*3, x = p[k], y = p[k+1], z = p[k+2];
       const X = x*c - z*s, Z = x*s + z*c;
@@ -161,7 +161,6 @@ function rose(t){
       scr[j*4+2] = y*CT + Z*ST;
       scr[j*4+3] = clamp(base[j] + 0.22*Math.max(0, d));
     }
-    // 2. закрашиваем всё пространство между вершинами
     const row = NV+1;
     for(let a=0;a<NU;a++) for(let b=0;b<NV;b++){
       const j = a*row + b;
@@ -207,7 +206,7 @@ function draw(sec){
       const gx = at % COLS, gy = (at / COLS) | 0;
       stamp(gx, gy, shade[at], gx*CELL, gy*CELL, 1, alpha);
     }
-  } else {                                   // dissolve
+  } else {                                  
     if(!dust){
       rose(10.6); dust = [];
       for(let at=0;at<zbuf.length;at++) if(zbuf[at] > -1e8 && at % 2 === 0)
