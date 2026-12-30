@@ -21,9 +21,9 @@ canvas{position:fixed;inset:0;width:100%;height:100%}
 <script>
 
 const TITLE = "for you:";
-const WORD  = "love";         
-const HUE   = 345;            
-const LOOP  = 15;             
+const WORD  = "love";
+const HUE   = 345;
+const LOOP  = 15;
 
 window.Telegram?.WebApp?.ready();
 window.Telegram?.WebApp?.expand();
@@ -38,7 +38,6 @@ function resize(){
 }
 addEventListener('resize', resize); resize();
 
-
 const LAYERS = [[3,.30],[4,.42],[5,.55],[5,.68],[6,.82],[7,.98]];
 const clamp = x => Math.max(0, Math.min(1, x));
 const ease  = x => { x = clamp(x); return x*x*(3-2*x); };
@@ -46,8 +45,8 @@ const ease  = x => { x = clamp(x); return x*x*(3-2*x); };
 function petal(layer, i, u, v, bloom){
   const [k, len] = LAYERS[layer];
   const phi  = 2*Math.PI*i/k + layer*0.9;
-  const tilt = 0.08 + (0.12 + layer*0.21)*bloom;          // angle from vertical
-  const a    = tilt + (layer*0.16*bloom - 0.35) * u*u;    // edge curl
+  const tilt = 0.08 + (0.12 + layer*0.21)*bloom;
+  const a    = tilt + (layer*0.16*bloom - 0.35) * u*u;
   const half = len * 2.4/k * 1.15 * Math.pow(Math.sin(Math.PI*(0.08 + u*0.84)), 0.6);
   const r = u*len*Math.sin(a) + 0.04 - v*v*half*0.18*u;
   const y = u*len*Math.cos(a) - layer*0.035 + v*v*half*0.22;
@@ -61,7 +60,7 @@ const color = l => `hsl(${HUE} ${72 - l*15}% ${14 + l*66}%)`;
 
 let buf, px, BW, BH, TS;
 function makeAtlas(){
-  TS = Math.ceil(CELL*DPR);                   
+  TS = Math.ceil(CELL*DPR);
   const a = document.createElement('canvas').getContext('2d', {willReadFrequently:true});
   a.canvas.width = a.canvas.height = TS;
   atlas = [];
@@ -149,7 +148,7 @@ function rose(t){
   zbuf.fill(-1e9);
   build(bloom);
   for(const {NU, NV, p, n, base, scr} of grids){
-   
+
     for(let j=0;j<base.length;j++){
       const k = j*3, x = p[k], y = p[k+1], z = p[k+2];
       const X = x*c - z*s, Z = x*s + z*c;
@@ -206,7 +205,7 @@ function draw(sec){
       const gx = at % COLS, gy = (at / COLS) | 0;
       stamp(gx, gy, shade[at], gx*CELL, gy*CELL, 1, alpha);
     }
-  } else {                                  
+  } else {
     if(!dust){
       rose(10.6); dust = [];
       for(let at=0;at<zbuf.length;at++) if(zbuf[at] > -1e8 && at % 2 === 0)
