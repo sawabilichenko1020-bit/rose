@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>for you</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+html,body{margin:0;height:100%;background:#1c0812;overflow:hidden;font-family:system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#title{position:fixed;top:5%;width:100%;text-align:center;color:#e9d5dc;font-size:19px;letter-spacing:1px}
+#win{position:fixed;left:12px;right:12px;bottom:12px;height:22%;background:#160a12e6;border:1px solid #ffffff0a;border-radius:12px;color:#c9b8c4;overflow:hidden}
+#bar{padding:9px 12px;font:12px monospace;color:#8d7a87;border-bottom:1px solid #ffffff10}
+#code{margin:8px 12px;font:11px/1.6 monospace;white-space:pre}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="title"></div>
+<div id="win"><div id="bar">● ● ●&nbsp; bloom.js</div><div id="code"></div></div>
+<script>
+
+const TITLE = "for you:";
+const WORD  = "love";         
+const HUE   = 345;            
+const LOOP  = 15;             
+
+window.Telegram?.WebApp?.ready();
+window.Telegram?.WebApp?.expand();
+
+const cv = document.getElementById('c'), g = cv.getContext('2d', {willReadFrequently:false});
+let bgPx = null, atlas = null;
+let W, H, CELL = 5, DPR = 1;
+function resize(){
+  const d = DPR = Math.min(devicePixelRatio || 1, 1.5);
+  W = innerWidth; H = innerHeight; cv.width = W*d; cv.height = H*d; g.setTransform(d,0,0,d,0,0);
+  bgPx = null; atlas = null;
+}
+addEventListener('resize', resize); resize();
+
+
+const LAYERS = [[3,.30],[4,.42],[5,.55],[5,.68],[6,.82],[7,.98]];
+const clamp = x => Math.max(0, Math.min(1, x));
+const ease  = x => { x = clamp(x); return x*x*(3-2*x); };
+
+function petal(layer, i, u, v, bloom){
+  const [k, len] = LAYERS[layer];
+  const phi  = 2*Math.PI*i/k + layer*0.9;
+  const tilt = 0.08 + (0.12 + layer*0.21)*bloom;          // angle from vertical
+  const a    = tilt + (layer*0.16*bloom - 0.35) * u*u;    // edge curl
+  const half = len * 2.4/k * 1.15 * Math.pow(Math.sin(Math.PI*(0.08 + u*0.84)), 0.6);
+  const r = u*len*Math.sin(a) + 0.04 - v*v*half*0.18*u;
+  const y = u*len*Math.cos(a) - layer*0.035 + v*v*half*0.22;
+  const s = v*half*(0.45 + 0.55*bloom);
+  return [r*Math.cos(phi) - s*Math.sin(phi), y, r*Math.sin(phi) + s*Math.cos(phi)];
+}
+
+const TILT = 0.42, ST = Math.sin(TILT), CT = Math.cos(TILT);
+const SHADES = 24;
+const color = l => `hsl(${HUE} ${72 - l*15}% ${14 + l*66}%)`;
+
+let buf, px, BW, BH, TS;
+function makeAtlas(){
+  TS = Math.ceil(CELL*DPR);                   
+  const a = document.createElement('canvas').getContext('2d', {willReadFrequently:true});
+  a.canvas.width = a.canvas.height = TS;
+  atlas = [];
+  for(let s=0;s<SHADES;s++) for(let w=0;w<WORD.length;w++) for(const back of [0,1]){
+    const l = s/(SHADES-1);
+    a.clearRect(0,0,TS,TS);
+    if(back){ a.fillStyle = color(l*0.55); a.fillRect(0,0,TS,TS); }
+    a.font = `bold ${TS*1.45}px monospace`; a.textAlign = 'center'; a.textBaseline = 'middle';
+    a.fillStyle = color(l); a.fillText(WORD[w], TS/2, TS/2);
+    atlas[(s*WORD.length + w)*2 + back] = new Uint32Array(a.getImageData(0,0,TS,TS).data.buffer);
+  }
+}
+function makeBackground(){
+  BW = cv.width; BH = cv.height;
+  const bg = g.createRadialGradient(W/2,H*.43,0, W/2,H*.43,H*.6);
+  bg.addColorStop(0,`hsl(${HUE} 60% 14%)`); bg.addColorStop(1,`hsl(${HUE} 55% 5%)`);
+  g.fillStyle = bg; g.fillRect(0,0,W,H);
+  buf = g.getImageData(0,0,BW,BH);
+  px = new Uint32Array(buf.data.buffer); bgPx = px.slice();
+}
+function stamp(gx, gy, s, x, y, back, alpha){
+  const w = (((gx + gy*3) % WORD.length) + WORD.length) % WORD.length;
+  const src = atlas[(s*WORD.length + w)*2 + back];
+  const x0 = (x*DPR - TS/2) | 0, y0 = (y*DPR - TS/2) | 0;
+  if(x0 < 0 || y0 < 0 || x0+TS > BW || y0+TS > BH) return;
+  for(let j=0,k=0;j<TS;j++){
+    let at = (y0+j)*BW + x0;
+    for(let i=0;i<TS;i++,k++,at++){
+      const c = src[k], a = (c >>> 24) * alpha / 255;
+      if(a <= 0) continue;
+      if(a >= 1){ px[at] = c; continue; }
+      const d = px[at], b = 1 - a;
+      px[at] = 0xff000000 | (((c>>>16&255)*a + (d>>>16&255)*b) << 16)
+             | (((c>>>8&255)*a + (d>>>8&255)*b) << 8) | ((c&255)*a + (d&255)*b);
+    }
+  }
+}
+
+const grids = LAYERS.flatMap(([k], layer) => Array.from({length:k}, (_, i) => {
+  const NU = 16 + layer*4, NV = 18 + layer*4, n = (NU+1)*(NV+1);
+  return {layer, i, NU, NV, p:new Float32Array(n*3), n:new Float32Array(n*3), base:new Float32Array(n), scr:new Float32Array(n*4)};
+}));
+const KEYS = 9;
+let builtBloom = -1;
+function compute(m, bloom){
+  const {NU, NV} = m, row = NV+1, count = m.base.length;
+  const p = new Float32Array(count*3), n = new Float32Array(count*3);
+  for(let a=0,j=0;a<=NU;a++) for(let b=0;b<=NV;b++,j++){
+    const u = a/NU, v = b/NV*2-1;
+    p.set(petal(m.layer, m.i, u*(1 - 0.12*v*v*v*v), v, bloom), j*3);
+    const edge = Math.max(Math.pow(Math.abs(v),8), Math.pow(u,10));
+    m.base[j] = 0.02 + 0.34*u*u + (u>0.1 ? 0.55*edge : 0);
+  }
+  for(let a=0,j=0;a<=NU;a++) for(let b=0;b<=NV;b++,j++){
+    const u0 = (a<NU ? j : j-row)*3, v0 = (b<NV ? j : j-1)*3;
+    const ex = p[u0+row*3]-p[u0], ey = p[u0+row*3+1]-p[u0+1], ez = p[u0+row*3+2]-p[u0+2];
+    const fx = p[v0+3]-p[v0], fy = p[v0+4]-p[v0+1], fz = p[v0+5]-p[v0+2];
+    const x = ey*fz-ez*fy, y = ez*fx-ex*fz, z = ex*fy-ey*fx, L = Math.hypot(x,y,z) || 1;
+    n[j*3] = x/L; n[j*3+1] = y/L; n[j*3+2] = z/L;
+  }
+  return {p, n};
+}
+for(const m of grids) m.keys = Array.from({length:KEYS}, (_, k) => compute(m, k/(KEYS-1)));
+function build(bloom){
+  if(bloom === builtBloom) return;
+  builtBloom = bloom;
+  const at = bloom*(KEYS-1), k = Math.min(KEYS-2, at|0), f = at - k;
+  for(const m of grids){
+    const a = m.keys[k], b = m.keys[k+1], {p, n} = m;
+    for(let j=0;j<p.length;j++){
+      p[j] = a.p[j] + (b.p[j]-a.p[j])*f;
+      n[j] = a.n[j] + (b.n[j]-a.n[j])*f;
+    }
+  }
+}
+
+let COLS = 0, ROWS = 0, zbuf, shade;
+function rose(t){
+  const bloom = ease((t-0.7)/4.3), yaw = t*0.35, c = Math.cos(yaw), s = Math.sin(yaw);
+  const R = Math.min(W*0.47, H*0.29), cx = W/2, cy = H*0.43;
+  const cols = Math.ceil(W/CELL)+1, rows = Math.ceil(H/CELL)+1;
+  if(cols !== COLS || rows !== ROWS){
+    COLS = cols; ROWS = rows; zbuf = new Float32Array(cols*rows); shade = new Uint8Array(cols*rows);
+  }
+  zbuf.fill(-1e9);
+  build(bloom);
+  for(const {NU, NV, p, n, base, scr} of grids){
+    // 1. проецируем вершины: x, y (в клетках), глубина, яркость
+    for(let j=0;j<base.length;j++){
+      const k = j*3, x = p[k], y = p[k+1], z = p[k+2];
+      const X = x*c - z*s, Z = x*s + z*c;
+      const nx = n[k]*c - n[k+2]*s, nz = n[k]*s + n[k+2]*c, ny = n[k+1];
+      const vy = ny*ST - nz*CT, vz = ny*CT + nz*ST;
+      let d = -0.45*nx + 0.60*vy + 0.66*vz; if(vz < 0) d = -d;
+      scr[j*4]   = (cx + X*R)/CELL;
+      scr[j*4+1] = (cy - (y*ST - Z*CT)*R)/CELL;
+      scr[j*4+2] = y*CT + Z*ST;
+      scr[j*4+3] = clamp(base[j] + 0.22*Math.max(0, d));
+    }
+    // 2. закрашиваем всё пространство между вершинами
+    const row = NV+1;
+    for(let a=0;a<NU;a++) for(let b=0;b<NV;b++){
+      const j = a*row + b;
+      triangle(scr, j*4, (j+row)*4, (j+1)*4);
+      triangle(scr, (j+1)*4, (j+row)*4, (j+row+1)*4);
+    }
+  }
+}
+
+function triangle(v, i, j, k){
+  const ax = v[i], ay = v[i+1], bx = v[j], by = v[j+1], qx = v[k], qy = v[k+1];
+  const area = (bx-ax)*(qy-ay) - (by-ay)*(qx-ax);
+  if(Math.abs(area) < 1e-6) return;
+  const x0 = Math.max(0, Math.ceil(Math.min(ax,bx,qx))), x1 = Math.min(COLS-1, Math.floor(Math.max(ax,bx,qx)));
+  const y0 = Math.max(0, Math.ceil(Math.min(ay,by,qy))), y1 = Math.min(ROWS-1, Math.floor(Math.max(ay,by,qy)));
+  for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){
+    const wa = ((bx-x)*(qy-y) - (by-y)*(qx-x)) / area;
+    const wb = ((qx-x)*(ay-y) - (qy-y)*(ax-x)) / area;
+    const wc = 1 - wa - wb;
+    if(wa < -0.001 || wb < -0.001 || wc < -0.001) continue;
+    const at = y*COLS + x, depth = wa*v[i+2] + wb*v[j+2] + wc*v[k+2];
+    if(depth <= zbuf[at]) continue;
+    zbuf[at] = depth;
+    shade[at] = (wa*v[i+3] + wb*v[j+3] + wc*v[k+3]) * (SHADES-1) + 0.5;
+  }
+}
+
+let dust = null;
+const floating = Array.from({length:14}, () => ({x:Math.random(), y:Math.random(), s:2+Math.random()*3, v:.02+Math.random()*.04}));
+
+function draw(sec){
+  const t = sec % LOOP;
+  if(!atlas) makeAtlas();
+  if(!bgPx) makeBackground();
+  px.set(bgPx);
+
+  if(t < 10.6){
+    dust = null;
+    const alpha = ease(t/1.5);
+    rose(t);
+    for(let at=0;at<zbuf.length;at++){
+      if(zbuf[at] < -1e8) continue;
+      const gx = at % COLS, gy = (at / COLS) | 0;
+      stamp(gx, gy, shade[at], gx*CELL, gy*CELL, 1, alpha);
+    }
+  } else {                                   // dissolve
+    if(!dust){
+      rose(10.6); dust = [];
+      for(let at=0;at<zbuf.length;at++) if(zbuf[at] > -1e8 && at % 2 === 0)
+        dust.push({gx:at%COLS, gy:(at/COLS)|0, s:shade[at], vx:30+Math.random()*90, vy:-25+Math.random()*50, ph:Math.random()*7});
+    }
+    const k = t - 10.6;
+    for(const c of dust){
+      const delay = clamp((c.gx*CELL - W*.1)/(W*.8));
+      const q = Math.max(0, k - (1-delay)*1.2);
+      if(q >= 1.8) continue;
+      stamp(c.gx, c.gy, c.s, c.gx*CELL + c.vx*q*q*.8, c.gy*CELL + c.vy*q + Math.sin(q*3+c.ph)*8*q, 0, 1 - q/1.8);
+    }
+  }
+  g.putImageData(buf, 0, 0);
+
+  g.fillStyle = `hsla(${HUE},70%,62%,.55)`;
+  for(const p of floating){
+    g.beginPath();
+    g.ellipse((p.x + Math.sin(sec+p.v*90)*.03)*W, ((p.y + sec*p.v)%1)*H, p.s, p.s*.65, sec+p.x*6, 0, 7);
+    g.fill();
+  }
+}
+
+const lines = petal.toString().split('\n').concat(rose.toString().split('\n'));
+const codeEl = document.getElementById('code'), titleEl = document.getElementById('title');
+let start = null, lastTitle = '', lastLine = -1;
+function frame(ms){
+  start ??= ms;
+  const sec = (ms - start)/1000;
+  draw(sec);
+  const title = TITLE.slice(0, Math.floor(sec*8)) + (sec%1 < .5 ? '|' : '\u2007');
+  if(title !== lastTitle) titleEl.textContent = lastTitle = title;
+  const n = Math.floor(sec*2.5) % lines.length;
+  if(n !== lastLine){ lastLine = n; codeEl.textContent = lines.slice(n, n+9).join('\n'); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
